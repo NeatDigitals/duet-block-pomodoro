@@ -1,6 +1,14 @@
 {
   "name": "Pomodoro",
-  "icon": "🍅",
+  "icon": "box",
   "description": "A focus timer with breaks, task labels, a daily goal, a streak and a week of stats. Keeps running if you close it or switch chats.",
-  "duet": 1
+  "duet": 1,
+  "category": "productivity",
+  "subtitle": "A focus timer with breaks, task labels, a daily goal, a…",
+  "screenshots": [
+    "screenshot-1.png",
+    "screenshot-2.png"
+  ],
+  "iconImage": "icon.png",
+  "cover": "cover.png"
 }

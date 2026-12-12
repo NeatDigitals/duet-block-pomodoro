@@ -96,6 +96,7 @@ kbd{font:inherit;background:var(--raised,#232326);border:1px solid var(--line,#2
 </div>
 <script>
 const DEF={focus:25,short:5,long:15,every:4,autoBreak:true,autoFocus:false,sound:true,goal:8};
+const SETTING_MAX={focus:180,short:60,long:90,every:12,goal:24};
 const NAMES={focus:"Focus",short:"Short break",long:"Long break"};
 const COLORS={focus:"var(--focus)",short:"var(--brk)",long:"var(--long)"};
 const mem={};
@@ -189,21 +190,21 @@ function render(){
   const week=[];for(let i=6;i>=0;i--){const x=new Date();x.setDate(x.getDate()-i);const k=dayKey(x);
     week.push({k,lbl:x.toLocaleDateString(undefined,{weekday:"narrow"}),m:log.filter(l=>l.date===k).reduce((a,l)=>a+l.mins,0)})}
   const max=Math.max(60,...week.map(w=>w.m));
-  $("week").innerHTML=week.map(w=>`<div class="bar ${w.k===today()?"today":""}" title="${w.m} min"><i style="height:${Math.max(3,w.m/max*82)}%"></i><small>${w.lbl}</small></div>`).join("");
+  $("week").innerHTML=week.map(w=>`<div class="bar ${w.k===today()?"today":""}" title="${esc(w.m)} min"><i style="height:${Math.max(3,w.m/max*82)}%"></i><small>${w.lbl}</small></div>`).join("");
   $("weekTotal").textContent=hm(week.reduce((a,w)=>a+w.m,0))+" focused";
   // log
   $("log").innerHTML=t.length?t.slice().reverse().map(l=>{const e=new Date(l.end);
-    return `<div class="entry"><span class="t">${pad(e.getHours())}:${pad(e.getMinutes())}</span><span class="l">${l.label?esc(l.label):'<span style="color:var(--muted)">Untitled focus</span>'}</span><span class="m">${l.mins}m</span><button class="x" data-del="${l.id}" title="Remove">✕</button></div>`}).join("")
+    return `<div class="entry"><span class="t">${pad(e.getHours())}:${pad(e.getMinutes())}</span><span class="l">${l.label?esc(l.label):'<span style="color:var(--muted)">Untitled focus</span>'}</span><span class="m">${esc(l.mins)}m</span><button class="x" data-del="${esc(l.id)}" title="Remove">✕</button></div>`}).join("")
     :`<div class="empty">No sessions yet today. Hit ▶ to start one.</div>`;
   renderSettings();tick();
 }
 let settingsDrawn="";
 function renderSettings(){
   const sig=JSON.stringify(settings);if(sig===settingsDrawn&&$("settings").innerHTML)return;settingsDrawn=sig;
-  const num=(k,l,min,max)=>`<label class="field">${l}<input type="number" data-s="${k}" min="${min}" max="${max}" value="${settings[k]}"></label>`;
+  const num=(k,l)=>`<label class="field">${l}<input type="number" data-s="${k}" min="1" max="${SETTING_MAX[k]}" value="${esc(settings[k])}"></label>`;
   const tog=(k,l)=>`<label class="field">${l}<input type="checkbox" class="toggle" data-s="${k}" ${settings[k]?"checked":""}></label>`;
-  $("settings").innerHTML=num("focus","Focus (min)",1,180)+num("short","Short break (min)",1,60)+num("long","Long break (min)",1,90)+
-    num("every","Long break every",1,12)+num("goal","Daily goal (sessions)",1,24)+tog("sound","Chime when done")+
+  $("settings").innerHTML=num("focus","Focus (min)")+num("short","Short break (min)")+num("long","Long break (min)")+
+    num("every","Long break every")+num("goal","Daily goal (sessions)")+tog("sound","Chime when done")+
     tog("autoBreak","Auto-start breaks")+tog("autoFocus","Auto-start focus");
 }
 function tick(){
@@ -229,9 +230,35 @@ document.addEventListener("keydown",e=>{
   else if(e.key.toLowerCase()==="r")reset();else if(e.key.toLowerCase()==="s")skip();
 });
 
+const isRecord=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
+const storedInteger=value=>typeof value==="string"&&/^[0-9]+$/.test(value)?Number(value):value;
+const isTimestamp=value=>Number.isSafeInteger(value)&&value>0&&value<=8640000000000000;
+
 function load(all){
-  if(!all)return;settings={...DEF,...(all.settings||{})};
-  if(all.timer)timer={...timer,...all.timer};log=Array.isArray(all.log)?all.log:[];
+  if(!isRecord(all))return;
+
+  settings={...DEF};
+  if(isRecord(all.settings)){
+    for(const [key,max] of Object.entries(SETTING_MAX)){
+      const value=storedInteger(all.settings[key]);
+      if(Number.isSafeInteger(value)&&value>=1&&value<=max)settings[key]=value;
+    }
+    for(const key of ["sound","autoBreak","autoFocus"]){
+      if(typeof all.settings[key]==="boolean")settings[key]=all.settings[key];
+    }
+  }
+
+  if(all.timer)timer={...timer,...all.timer};
+  log=[];
+  if(!Array.isArray(all.log))return;
+  for(const session of all.log){
+    if(!isRecord(session))continue;
+    const {date,label}=session;
+    const id=storedInteger(session.id), end=storedInteger(session.end), mins=storedInteger(session.mins);
+    if(!isTimestamp(id)||!isTimestamp(end)||!Number.isSafeInteger(mins)||mins<1||mins>SETTING_MAX.focus)continue;
+    if(typeof date!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(date))continue;
+    log.push({id,date,end,mins,label:typeof label==="string"?label:""});
+  }
 }
 (async()=>{
   try{load(await D.all())}catch(e){}
